@@ -66,7 +66,7 @@ public class GooseHardtackMod {
         // 注册网络通信
         ModNetwork.register();
         
-        // 注册配置文件（位于 serverconfig/goose/goose-hardtack.toml）
+        // 注册配置文件（位于 config/goose/goose-hardtack.toml，使用 COMMON 类型以便客户端-服务端同步）
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, HardtackConfig.SERVER_SPEC, "goose/goose-hardtack.toml");
 
         // 注册 Forge 游戏事件

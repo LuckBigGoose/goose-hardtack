@@ -171,7 +171,11 @@ public class GooseFoodBlacklistScreen extends AbstractContainerScreen<GooseFoodB
             Slot slot = findBlacklistSlot(mouseX, mouseY);
             ItemStack carried = this.menu.getCarried();
             if (slot != null && !carried.isEmpty()) {
-                mark(slot.index, carried);
+                if (GooseFoodBagItem.isSupportedBlacklistFood(carried)) {
+                    ItemStack copy = carried.copy();
+                    copy.setCount(1);
+                    ModNetwork.CHANNEL.sendToServer(new FoodBlacklistMarkPacket(slot.index, copy));
+                }
                 return true;
             }
         }

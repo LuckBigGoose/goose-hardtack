@@ -29,10 +29,10 @@
    - 将不想收集的食物放入黑名单界面（最多 27 种）
    - 收集时会自动跳过黑名单中的食物
 4. **管理命令**（需要管理员权限）
-   - `/hardtack unlock <food>` - 标记指定食物为已品尝
-   - `/hardtack unlock all` - 解锁所有食物进度
-   - `/hardtack reset <food>` - 重置指定食物的品尝记录
-   - `/hardtack reset all` - 重置所有食物品尝记录
+   - `/goose hardtack unlock <food>` - 标记指定食物为已品尝
+   - `/goose hardtack unlock all` - 解锁所有食物进度
+   - `/goose hardtack reset <food>` - 重置指定食物的品尝记录
+   - `/goose hardtack reset all` - 重置所有食物品尝记录
 
 ## 依赖
 

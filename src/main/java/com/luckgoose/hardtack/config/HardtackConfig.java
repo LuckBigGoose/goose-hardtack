@@ -8,7 +8,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
  * <p>管理 mod 的服务端配置选项，包括性能控制和行为调整。
  * 
  * <p><b>配置文件位置：</b>
- * {@code config/goose_hardtack-server.toml}
+ * {@code config/goose/goose-hardtack.toml}
  * 
  * <p><b>配置项：</b>
  * <ul>
@@ -26,7 +26,7 @@ import net.minecraftforge.common.ForgeConfigSpec;
  */
 public final class HardtackConfig {
 
-    /** 服务端配置规范 */
+    /** 配置规范（以 COMMON 类型注册，客户端-服务端同步） */
     public static final ForgeConfigSpec SERVER_SPEC;
     
     /** 每 tick 消费的食物数量（-1 = 无限制，默认 -1） */
