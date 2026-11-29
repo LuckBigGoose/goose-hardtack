@@ -65,7 +65,7 @@ public final class HardtackConfig {
                 .defineInRange("fixedEatTimeTicks", DEFAULT_FIXED_EAT_TIME_TICKS, 1, Integer.MAX_VALUE);
 
         MAX_RS_SCAN_ENTRIES = builder
-                .comment("Maximum Refined Storage entries scanned per collect action. Set to -1 for no limit. Max: 100000 to prevent lag.")
+                .comment("Maximum uneaten edible food entries queried per Refined Storage collect action (uses O(1) indexed lookup by food item). Set to -1 for no limit. Max: 100000.")
                 .defineInRange("maxRsScanEntries", DEFAULT_MAX_RS_SCAN_ENTRIES, -1, 100000);
 
         MAX_RS_COLLECTED_FOODS = builder

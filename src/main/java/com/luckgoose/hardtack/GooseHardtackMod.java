@@ -27,7 +27,7 @@ import org.slf4j.Logger;
  * 配合 Spice of Life: Carrot Edition 解锁食物里程碑。
  *
  * @author LuckGoose
- * @version 1.0.2
+ * @version 1.0.3
  * @since 1.0.0
  */
 @Mod(GooseHardtackMod.MOD_ID)
