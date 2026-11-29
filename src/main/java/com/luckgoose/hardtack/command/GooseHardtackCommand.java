@@ -1,7 +1,6 @@
 package com.luckgoose.hardtack.command;
 import com.luckgoose.hardtack.GooseHardtackMod;
 import com.luckgoose.hardtack.compat.SolCarrotCompat;
-import com.mojang.brigadier.Command;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
@@ -111,8 +110,13 @@ public class GooseHardtackCommand {
         for (ServerPlayer player : players) {
             if (SolCarrotCompat.unlockFood(player, item)) changed++;
         }
-        success(context, Component.translatable("command.goose_hardtack.hardtack.unlock.food", item.getDescription(), changed, players.size()));
-        return changed == 0 ? 0 : Command.SINGLE_SUCCESS;
+        Component message = Component.translatable("command.goose_hardtack.hardtack.unlock.food", item.getDescription(), changed, players.size());
+        if (changed == 0) {
+            fail(context, message);
+            return 0;
+        }
+        success(context, message);
+        return changed;
     }
 
     /**
@@ -127,8 +131,13 @@ public class GooseHardtackCommand {
         for (ServerPlayer player : players) {
             changed += SolCarrotCompat.unlockAllFoods(player);
         }
-        success(context, Component.translatable("command.goose_hardtack.hardtack.unlock.all", changed, players.size()));
-        return changed == 0 ? 0 : Command.SINGLE_SUCCESS;
+        Component message = Component.translatable("command.goose_hardtack.hardtack.unlock.all", changed, players.size());
+        if (changed == 0) {
+            fail(context, message);
+            return 0;
+        }
+        success(context, message);
+        return changed;
     }
 
     /**
@@ -149,8 +158,13 @@ public class GooseHardtackCommand {
         for (ServerPlayer player : players) {
             if (SolCarrotCompat.resetFood(player, item)) changed++;
         }
-        success(context, Component.translatable("command.goose_hardtack.hardtack.reset.food", item.getDescription(), changed, players.size()));
-        return changed == 0 ? 0 : Command.SINGLE_SUCCESS;
+        Component message = Component.translatable("command.goose_hardtack.hardtack.reset.food", item.getDescription(), changed, players.size());
+        if (changed == 0) {
+            fail(context, message);
+            return 0;
+        }
+        success(context, message);
+        return changed;
     }
 
     /**
@@ -165,8 +179,13 @@ public class GooseHardtackCommand {
         for (ServerPlayer player : players) {
             changed += SolCarrotCompat.resetAllFoods(player);
         }
-        success(context, Component.translatable("command.goose_hardtack.hardtack.reset.all", changed, players.size()));
-        return changed == 0 ? 0 : Command.SINGLE_SUCCESS;
+        Component message = Component.translatable("command.goose_hardtack.hardtack.reset.all", changed, players.size());
+        if (changed == 0) {
+            fail(context, message);
+            return 0;
+        }
+        success(context, message);
+        return changed;
     }
 
     /**

@@ -65,6 +65,15 @@ public final class ShortStatusMessageClient {
     }
 
     /**
+     * 立即清空当前显示的消息（退出世界/切换存档时调用）
+     */
+    public static void clear() {
+        message = Component.empty();
+        ticks = 0;
+        maxTicks = 0;
+    }
+
+    /**
      * 渲染消息到屏幕
      * 
      * <p>在 {@link ClientForgeEvents#onRenderGui} 中调用。

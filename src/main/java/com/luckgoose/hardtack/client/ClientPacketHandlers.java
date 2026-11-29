@@ -1,15 +1,14 @@
 package com.luckgoose.hardtack.client;
 
+import com.luckgoose.hardtack.config.HardtackConfig;
 import net.minecraft.network.chat.Component;
 
 /**
  * 客户端网络包处理器
- * 
- * <p>处理服务端发送到客户端的网络数据包。
- * 所有方法必须在客户端环境中调用（通过 {@link net.minecraftforge.fml.DistExecutor}）。
- * 
+ *
+ * <p>所有方法必须在客户端环境中通过 {@link net.minecraftforge.fml.DistExecutor} 调用。
+ *
  * @author LuckGoose
- * @see com.luckgoose.hardtack.network.ShortStatusMessagePacket 短消息数据包
  * @since 1.0.0
  */
 public final class ClientPacketHandlers {
@@ -19,13 +18,15 @@ public final class ClientPacketHandlers {
 
     /**
      * 处理短消息数据包
-     * 
-     * <p>在客户端显示短暂的状态消息（物品栏上方）。
-     * 
-     * @param message 要显示的消息
-     * @param durationTicks 显示时长（ticks，20 ticks = 1 秒）
      */
     public static void handleShortStatusMessage(Component message, int durationTicks) {
         ShortStatusMessageClient.show(message, durationTicks);
+    }
+
+    /**
+     * 处理服务端配置同步数据包
+     */
+    public static void handleSyncConfig(String eatTimeMode, int fixedEatTimeTicks) {
+        HardtackConfig.applySyncedServerConfig(eatTimeMode, fixedEatTimeTicks);
     }
 }

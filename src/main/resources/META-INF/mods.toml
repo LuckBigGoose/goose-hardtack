@@ -5,7 +5,7 @@ license="MIT"
 [[mods]]
 modId="goose_hardtack"
 version="${version}"
-displayName="goose-hardtack"
+displayName="Goose Hardtack"
 authors="LuckGoose"
 description='''
 Standalone Goose Hardtack module split from GooseWorkshop.

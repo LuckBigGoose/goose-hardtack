@@ -1,13 +1,18 @@
 package com.luckgoose.hardtack.client;
 
 import com.luckgoose.hardtack.GooseHardtackMod;
+import com.luckgoose.hardtack.config.HardtackConfig;
 import com.luckgoose.hardtack.init.ModItems;
 import com.luckgoose.hardtack.item.GooseFoodBagItem;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.event.TickEvent;
@@ -15,6 +20,12 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.lwjgl.glfw.GLFW;
 
+/**
+ * 客户端 Forge 事件监听器
+ *
+ * <p>负责短状态消息渲染，以及长按压缩饼干超过 3 秒后的客户端自动保持右键功能。
+ * 在玩家断连、重连、死亡、打开 GUI 界面或切换手持物时均会可靠重置状态，防止右键卡死。
+ */
 @Mod.EventBusSubscriber(modid = GooseHardtackMod.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public class ClientForgeEvents {
 
@@ -24,21 +35,24 @@ public class ClientForgeEvents {
     private static int foodBagUseTickCount;
     private static boolean autoEatRunning;
     private static int autoEatTrackedSlot = -1;
+    private static InteractionHand autoEatHand;
     private static int autoEatStatusRefreshTimer;
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
         if (event.phase == TickEvent.Phase.START) {
             if (autoEatRunning) {
-                Minecraft minecraft = Minecraft.getInstance();
-                if (minecraft.player != null && !minecraft.player.isDeadOrDying()) {
+                if (minecraft.player != null && !minecraft.player.isDeadOrDying() && minecraft.screen == null) {
                     minecraft.options.keyUse.setDown(true);
+                } else {
+                    resetAutoEat();
                 }
             }
             return;
         }
         ShortStatusMessageClient.tick();
-        tickAutoEat();
+        tickAutoEat(minecraft);
     }
 
     @SubscribeEvent
@@ -50,54 +64,70 @@ public class ClientForgeEvents {
     public static void onKeyInput(InputEvent.Key event) {
         if (!autoEatRunning) return;
         if (event.getAction() != GLFW.GLFW_PRESS) return;
-        int key = event.getKey();
-        if (key == GLFW.GLFW_KEY_W || key == GLFW.GLFW_KEY_A || key == GLFW.GLFW_KEY_S || key == GLFW.GLFW_KEY_D) return;
-        if (key == GLFW.GLFW_KEY_SPACE) return;
-        if (key == GLFW.GLFW_KEY_LEFT_SHIFT || key == GLFW.GLFW_KEY_RIGHT_SHIFT) return;
-        if (key == GLFW.GLFW_KEY_LEFT_CONTROL || key == GLFW.GLFW_KEY_RIGHT_CONTROL) return;
+
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen != null) {
+            resetAutoEat();
+            return;
+        }
+
+        InputConstants.Key inputKey = InputConstants.getKey(event.getKey(), event.getScanCode());
+        if (matchesAllowedMovementKey(minecraft, inputKey)) return;
+
+        // 包括 Shift、ESC 及其他功能键在内均立即中断自动保持
         interruptAutoEat();
     }
 
-    /**
-     * 自动进食逻辑处理（每客户端 tick 调用）
-     * 
-     * <p><b>状态机：</b>
-     * <ol>
-     *   <li><b>未激活</b>：检测玩家是否开始使用饼干</li>
-     *   <li><b>计时中</b>：累加使用时间，达到 60 ticks 后激活自动保持</li>
-     *   <li><b>自动保持</b>：模拟按键，定期刷新提示消息，检测中断条件</li>
-     * </ol>
-     * 
-     * <p><b>中断检测：</b>
-     * <ul>
-     *   <li>玩家松开右键 → 中断</li>
-     *   <li>按下左键 → 中断</li>
-     *   <li>潜行 → 中断</li>
-     *   <li>切换槽位 → 中断</li>
-     *   <li>饼干耗尽 → 完成</li>
-     * </ul>
-     */
-    private static void tickAutoEat() {
-        Minecraft minecraft = Minecraft.getInstance();
+    @SubscribeEvent
+    public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        resetAutoEat();
+        ShortStatusMessageClient.clear();
+        HardtackConfig.clearSyncedServerConfig();
+    }
+
+    @SubscribeEvent
+    public static void onClientLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        resetAutoEat();
+        ShortStatusMessageClient.clear();
+    }
+
+    @SubscribeEvent
+    public static void onClientClone(ClientPlayerNetworkEvent.Clone event) {
+        resetAutoEat();
+    }
+
+    private static boolean matchesAllowedMovementKey(Minecraft minecraft, InputConstants.Key inputKey) {
+        return isKeyMatch(minecraft.options.keyUp, inputKey)
+                || isKeyMatch(minecraft.options.keyDown, inputKey)
+                || isKeyMatch(minecraft.options.keyLeft, inputKey)
+                || isKeyMatch(minecraft.options.keyRight, inputKey)
+                || isKeyMatch(minecraft.options.keyJump, inputKey)
+                || isKeyMatch(minecraft.options.keySprint, inputKey);
+    }
+
+    private static boolean isKeyMatch(KeyMapping mapping, InputConstants.Key inputKey) {
+        return mapping.isActiveAndMatches(inputKey);
+    }
+
+    private static void tickAutoEat(Minecraft minecraft) {
         LocalPlayer player = minecraft.player;
-        if (player == null) return;
+        if (player == null || player.isDeadOrDying() || minecraft.screen != null) {
+            resetAutoEat();
+            return;
+        }
 
         int currentSlot = player.getInventory().selected;
-        boolean isUsingFoodBag = player.isUsingItem() && isHoldingFoodBagWithFoods(player);
+        boolean usingFoodBag = isUsingFoodBag(player);
 
-        // 自动保持模式
         if (autoEatRunning) {
-            // 中断条件检测（不检查 keyUse —— 受击会短暂释放按键，由积累计时保证服务端会话不受影响）
             if (player.isShiftKeyDown()) { interruptAutoEat(); return; }
-            if (currentSlot != autoEatTrackedSlot) { interruptAutoEat(); return; }
+            if (autoEatHand == InteractionHand.MAIN_HAND && currentSlot != autoEatTrackedSlot) { interruptAutoEat(); return; }
             if (minecraft.options.keyAttack.isDown()) { interruptAutoEat(); return; }
-            if (!isHoldingFoodBagWithFoods(player)) { finishAutoEat(); return; }
+            if (!isTrackedHandHoldingFoodBag(player)) { finishAutoEat(); return; }
 
-            // 保持按键状态
             minecraft.options.keyUse.setDown(true);
 
-            // 定期刷新状态消息
-            if (isUsingFoodBag) {
+            if (usingFoodBag) {
                 autoEatStatusRefreshTimer--;
                 if (autoEatStatusRefreshTimer <= 0) {
                     autoEatStatusRefreshTimer = AUTO_EAT_STATUS_REFRESH_TICKS;
@@ -109,14 +139,15 @@ public class ClientForgeEvents {
             return;
         }
 
-        // 计时模式：累加使用时间
-        if (isUsingFoodBag) {
-            if (foodBagUseTickCount == 0) {
+        if (usingFoodBag) {
+            InteractionHand usedHand = player.getUsedItemHand();
+            if (foodBagUseTickCount == 0 || autoEatHand != usedHand || (usedHand == InteractionHand.MAIN_HAND && autoEatTrackedSlot != currentSlot)) {
+                foodBagUseTickCount = 0;
+                autoEatHand = usedHand;
                 autoEatTrackedSlot = currentSlot;
             }
             foodBagUseTickCount++;
 
-            // 达到 3 秒：激活自动保持
             if (foodBagUseTickCount >= AUTO_EAT_TRIGGER_TICKS) {
                 autoEatRunning = true;
                 autoEatStatusRefreshTimer = AUTO_EAT_STATUS_REFRESH_TICKS;
@@ -125,81 +156,51 @@ public class ClientForgeEvents {
                         AUTO_EAT_STATUS_REFRESH_TICKS + 10);
             }
         } else {
-            // 未使用：重置计时
             foodBagUseTickCount = 0;
             autoEatTrackedSlot = -1;
+            autoEatHand = null;
         }
     }
 
-    /**
-     * 中断自动进食（用户主动操作）
-     *
-     * <p>由按键事件、切槽位、按攻击键、按 Shift 触发。
-     * 停止客户端按键模拟并显示提示，让玩家知道自动保持已解除。
-     *
-     * <p><b>注意：</b>此方法仅停止客户端按键模拟，<b>不中断服务端的进食会话</b>。
-     * 服务端会继续消费食物直到饼干清空，完毕后发送 {@code message.eaten}
-     * 覆盖本条消息——这是预期行为，玩家最终会看到完成反馈。
-     */
     private static void interruptAutoEat() {
-        autoEatRunning = false;
-        foodBagUseTickCount = 0;
-        autoEatTrackedSlot = -1;
-        Minecraft.getInstance().options.keyUse.setDown(false);
+        resetAutoEat();
         ShortStatusMessageClient.show(
                 Component.translatable("item.goose_hardtack.goose_hardtack.auto_eat.interrupted"), 20);
     }
 
-    /**
-     * 完成自动进食（饼干耗尽，客户端侧检测）
-     *
-     * <p>当客户端收到服务端同步的空饼干后触发。
-     * <b>不显示任何消息</b>——服务端在会话结束时发送的 {@code message.eaten}
-     * 已包含食物数量等完整信息，客户端消息只会覆盖它。
-     *
-     * @see com.luckgoose.hardtack.storage.HardtackEatingSessions#onPlayerTick 服务端完成消息的发送位置
-     */
     private static void finishAutoEat() {
-        autoEatRunning = false;
-        foodBagUseTickCount = 0;
-        autoEatTrackedSlot = -1;
-        Minecraft.getInstance().options.keyUse.setDown(false);
-        // 不发消息——服务端 message.eaten 已提供完整反馈
+        resetAutoEat();
     }
 
-    /**
-     * 重置自动进食状态（无消息提示）
-     *
-     * <p>与 {@link #interruptAutoEat()} 不同，此方法不会向玩家显示任何提示消息。
-     *
-     * <p><b>适用场景：</b>
-     * <ul>
-     *   <li>玩家按 ESC 键关闭界面时，自动进食应静默终止</li>
-     *   <li>其他需要静默终止自动进食的场景</li>
-     * </ul>
-     *
-     * <p><b>注意：</b>此方法当前未被任何调用方使用，保留作为 API 供 future 集成点使用。
-     * 如需在特定场景下静默停止自动进食，可调用此方法。
-     */
     private static void resetAutoEat() {
         if (autoEatRunning) {
-            Minecraft.getInstance().options.keyUse.setDown(false);
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft != null && minecraft.options != null) {
+                minecraft.options.keyUse.setDown(false);
+            }
         }
         autoEatRunning = false;
         foodBagUseTickCount = 0;
         autoEatTrackedSlot = -1;
+        autoEatHand = null;
+        autoEatStatusRefreshTimer = 0;
     }
 
     /**
-     * 检查玩家是否手持有食物的饼干
-     * 
-     * @param player 本地玩家
-     * @return 如果主手或副手持有饼干且有食物返回 true
+     * 检查玩家当前正在使用的物品本身是否为装有食物的压缩饼干（避免副手持饼干、主手举盾/拉弓时误触发）
      */
-    private static boolean isHoldingFoodBagWithFoods(LocalPlayer player) {
-        ItemStack main = player.getMainHandItem();
-        if (main.is(ModItems.GOOSE_HARDTACK.get()) && GooseFoodBagItem.hasStoredFoods(main)) return true;
-        ItemStack off = player.getOffhandItem();
-        return off.is(ModItems.GOOSE_HARDTACK.get()) && GooseFoodBagItem.hasStoredFoods(off);
+    private static boolean isUsingFoodBag(LocalPlayer player) {
+        if (!player.isUsingItem()) return false;
+        ItemStack useItem = player.getUseItem();
+        return isFoodBagWithFoods(useItem);
+    }
+
+    private static boolean isTrackedHandHoldingFoodBag(LocalPlayer player) {
+        if (autoEatHand == null) return false;
+        return isFoodBagWithFoods(player.getItemInHand(autoEatHand));
+    }
+
+    private static boolean isFoodBagWithFoods(ItemStack stack) {
+        return stack.is(ModItems.GOOSE_HARDTACK.get()) && GooseFoodBagItem.hasStoredFoods(stack);
     }
 }

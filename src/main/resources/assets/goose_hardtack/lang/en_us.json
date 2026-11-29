@@ -7,6 +7,7 @@
   "item.goose_hardtack.goose_hardtack.message.return_failed": "The target storage cannot accept these foods",
   "item.goose_hardtack.goose_hardtack.message.returned": "Successfully returned %s foods, %s remaining",
   "item.goose_hardtack.goose_hardtack.message.rs_full": "Refined Storage network capacity is insufficient",
+  "item.goose_hardtack.goose_hardtack.message.rs_no_permission": "No permission to access this Refined Storage network",
   "item.goose_hardtack.goose_hardtack.message.rs_unavailable": "Refined Storage network is unavailable",
   "item.goose_hardtack.goose_hardtack.tooltip.count": "Untasted foods: %s",
   "item.goose_hardtack.goose_hardtack.tooltip.empty": "Left-click any storage block to collect untasted foods from it",

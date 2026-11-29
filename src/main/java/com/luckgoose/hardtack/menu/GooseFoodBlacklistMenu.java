@@ -4,61 +4,28 @@ import com.luckgoose.hardtack.init.ModItems;
 import com.luckgoose.hardtack.init.ModMenuTypes;
 import com.luckgoose.hardtack.item.GooseFoodBagItem;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.NotNull;
 
 /**
  * 黑名单配置容器菜单
- * 
+ *
  * <p>提供 27 格黑名单槽位（3 行 × 9 列），用于配置哪些食物不应被自动收集。
- * 
- * <p><b>界面布局：</b>
- * <pre>
- * ┌─────────────────────────────────┐
- * │  黑名单槽位（27 格，只能放食物） │
- * │  ■ ■ ■ ■ ■ ■ ■ ■ ■             │
- * │  ■ ■ ■ ■ ■ ■ ■ ■ ■             │
- * │  ■ ■ ■ ■ ■ ■ ■ ■ ■             │
- * ├─────────────────────────────────┤
- * │  玩家背包（27 格）               │
- * │  ■ ■ ■ ■ ■ ■ ■ ■ ■             │
- * │  ■ ■ ■ ■ ■ ■ ■ ■ ■             │
- * │  ■ ■ ■ ■ ■ ■ ■ ■ ■             │
- * ├─────────────────────────────────┤
- * │  快捷栏（9 格）                  │
- * │  ■ ■ ■ ■ 🎒 ■ ■ ■ ■  ← 饼干槽位锁定 │
- * └─────────────────────────────────┘
- * </pre>
- * 
- * <p><b>交互方式：</b>
- * <ul>
- *   <li><b>左键点击</b>：标记/取消标记食物</li>
- *   <li><b>JEI Ghost</b>：从 JEI 拖拽食物图标到槽位</li>
- *   <li><b>槽位限制</b>：
- *     <ul>
- *       <li>黑名单槽位：只能放食物，数量固定为 1，不可取出</li>
- *       <li>饼干槽位：完全锁定，不可移动或替换</li>
- *     </ul>
- *   </li>
- * </ul>
- * 
- * <p><b>数据同步：</b>
- * <ul>
- *   <li>打开界面时从饼干 NBT 加载黑名单</li>
- *   <li>每次点击时通过 {@link com.luckgoose.hardtack.network.FoodBlacklistMarkPacket} 同步到服务端</li>
- *   <li>关闭界面时自动保存到饼干 NBT</li>
- * </ul>
- * 
+ * 打开时锁定压缩饼干所在背包槽位，禁止拿起、替换及数字键 SWAP 绕过。
+ *
  * @author LuckGoose
- * @see GooseFoodBagItem#getFoodBlacklist() 黑名单数据读取
- * @see com.luckgoose.hardtack.network.OpenFoodBlacklistPacket 打开界面
+ * @see GooseFoodBagItem#getFoodBlacklist(ItemStack) 黑名单数据读取
  * @see com.luckgoose.hardtack.client.screen.GooseFoodBlacklistScreen GUI 渲染
  * @since 1.0.0
  */
@@ -66,13 +33,16 @@ public class GooseFoodBlacklistMenu extends AbstractContainerMenu {
 
     /** 黑名单槽位数量（27 格） */
     public static final int BLACKLIST_SLOTS = GooseFoodBagItem.FOOD_BLACKLIST_SLOTS;
-    
+
     /** 黑名单行数（3 行） */
     public static final int BLACKLIST_ROWS = 3;
-    
+
     /** 黑名单列数（9 列） */
     public static final int BLACKLIST_COLUMNS = 9;
     public static final int PLAYER_INVENTORY_Y = 85;
+
+    /** 玩家主背包 + 快捷栏槽位总数（界面中仅渲染并锁定 0..35 槽位） */
+    private static final int MAIN_INVENTORY_SIZE = 36;
 
     private final Inventory playerInventory;
     private final int bagSlot;
@@ -107,6 +77,27 @@ public class GooseFoodBlacklistMenu extends AbstractContainerMenu {
         layoutPlayerInventorySlots(playerInventory, 8, PLAYER_INVENTORY_Y);
     }
 
+    /**
+     * 在服务端打开黑名单配置界面（校验存活状态、非旁观者、合法主背包槽位与物品类型）
+     */
+    public static void open(ServerPlayer player, int slot) {
+        if (!player.isAlive() || player.isDeadOrDying() || player.isSpectator()) return;
+        if (slot < 0 || slot >= MAIN_INVENTORY_SIZE) return;
+
+        ItemStack stack = player.getInventory().getItem(slot);
+        if (!stack.is(ModItems.GOOSE_HARDTACK.get())) return;
+
+        if (player.containerMenu instanceof GooseFoodBlacklistMenu menu) {
+            if (menu.getBagSlot() == slot) return;
+            player.doCloseContainer();
+        }
+
+        NetworkHooks.openScreen(player, new SimpleMenuProvider(
+                (containerId, inventory, p) -> new GooseFoodBlacklistMenu(containerId, inventory, slot),
+                Component.translatable("container.goose_hardtack.goose_hardtack_blacklist")
+        ), buf -> buf.writeVarInt(slot));
+    }
+
     private void layoutPlayerInventorySlots(Inventory inventory, int leftCol, int topRow) {
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
@@ -124,7 +115,7 @@ public class GooseFoodBlacklistMenu extends AbstractContainerMenu {
     }
 
     private static ItemStack getBagStack(Inventory inventory, int slot) {
-        if (slot >= 0 && slot < inventory.getContainerSize()) {
+        if (slot >= 0 && slot < MAIN_INVENTORY_SIZE && slot < inventory.getContainerSize()) {
             ItemStack stack = inventory.getItem(slot);
             if (stack.is(ModItems.GOOSE_HARDTACK.get())) return stack;
         }
@@ -156,14 +147,19 @@ public class GooseFoodBlacklistMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(@NotNull Player player) {
-        if (!this.validBag) return false;
-        return this.bagSlot >= 0 && this.bagSlot < this.playerInventory.getContainerSize() && this.playerInventory.getItem(this.bagSlot).is(ModItems.GOOSE_HARDTACK.get());
+        if (!this.validBag || !player.isAlive() || player.isDeadOrDying() || player.isSpectator()) return false;
+        if (this.bagSlot < 0 || this.bagSlot >= MAIN_INVENTORY_SIZE || this.bagSlot >= this.playerInventory.getContainerSize()) {
+            return false;
+        }
+        ItemStack current = this.playerInventory.getItem(this.bagSlot);
+        // 服务端严格比对同一 ItemStack 引用，防止通过替换另一块饼干保持打开状态；客户端兼容槽位同步重建实例
+        return player.level().isClientSide ? current.is(ModItems.GOOSE_HARDTACK.get()) : current == this.bagStack;
     }
 
     @Override
     public void clicked(int slotId, int button, @NotNull ClickType clickType, @NotNull Player player) {
         if (!this.validBag) return;
-        if (isBlockedClick(slotId)) return;
+        if (isBlockedClick(slotId, button, clickType)) return;
         if (slotId >= 0 && slotId < BLACKLIST_SLOTS && clickType == ClickType.PICKUP) {
             ItemStack carried = this.getCarried();
             if (button == 0 && !carried.isEmpty()) {
@@ -179,8 +175,12 @@ public class GooseFoodBlacklistMenu extends AbstractContainerMenu {
         super.clicked(slotId, button, clickType, player);
     }
 
-    private boolean isBlockedClick(int slotId) {
+    private boolean isBlockedClick(int slotId, int button, ClickType clickType) {
         if (this.getCarried() == this.bagStack) return true;
+        // 拦截数字键 1-9 / 副手键 SWAP 绕过锁定槽位移动打开中的饼干
+        if (clickType == ClickType.SWAP && button == this.bagSlot) {
+            return true;
+        }
         if (slotId >= 0 && slotId < this.slots.size()) {
             Slot clickedSlot = this.slots.get(slotId);
             return isOpenedBagSlot(clickedSlot);

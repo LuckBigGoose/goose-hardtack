@@ -151,8 +151,8 @@ public class FoodBlacklistMarkPacket {
                 msg.stack.setCount(1);
             }
             
-            // 验证 5：菜单验证（防止伪造请求）
-            if (!(player.containerMenu instanceof GooseFoodBlacklistMenu menu)) return;
+            // 验证 5：菜单及有效性验证（防止伪造请求或菜单已失效）
+            if (!(player.containerMenu instanceof GooseFoodBlacklistMenu menu) || !menu.stillValid(player)) return;
             
             // 所有验证通过，执行操作
             menu.markFood(msg.slot, msg.stack);
